@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BKR Games</title>
+<meta name="claude:search" content="BKR Games is an arcade library of 75 browser car games: traffic dodging, jumping, flag rushing, parking and drag racing. Pick a game, play with keys or touch buttons, and collect trophies in a bright neon racing style.">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1147;--card:#2a1c66;--ink:#fff8e7;--y:#ffd21f;--r:#ff3b5c;--c:#27e0f5;box-sizing:border-box;color-scheme:dark;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Rubik,system-ui,sans-serif}
+header{padding:44px 20px 0;text-align:center;background:linear-gradient(#3a1d8a,#ff3b5c)}
+h1{font:clamp(52px,13vw,130px)/1 Bungee,Impact,sans-serif;margin:0;color:var(--y);text-shadow:4px 4px 0 var(--r),8px 8px 0 #12093a;transform:skew(-6deg)}
+header p{font-weight:600;font-size:18px}
+.road{height:70px;background:#12093a;border-top:8px solid var(--y);position:relative;overflow:hidden}
+.road:before{content:"";position:absolute;top:28px;left:0;right:-120px;height:8px;background:repeating-linear-gradient(90deg,var(--ink) 0 60px,transparent 60px 120px);animation:m .6s linear infinite}
+.road span{position:absolute;font-size:44px;top:2px;left:45%;transform:scaleX(-1)}
+@keyframes m{to{transform:translateX(-120px)}}@media(prefers-reduced-motion:reduce){.road:before{animation:none}}
+nav{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:22px 16px}
+button,input{font:600 15px Rubik,system-ui;border:0;border-radius:40px;padding:11px 18px}
+button{background:var(--card);color:var(--ink);cursor:pointer}button.on{background:var(--y);color:#12093a}
+button:focus-visible,input:focus-visible{outline:3px solid var(--c)}
+input{background:var(--ink);color:#12093a;width:min(280px,100%)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:18px;max-width:1150px;margin:auto;padding:0 16px 60px}
+.g{padding:0;border-radius:18px;overflow:hidden;text-align:left;box-shadow:0 6px 0 #0d0630;transition:transform .15s}
+.g:hover{transform:translateY(-5px) rotate(-1deg)}
+.g canvas{width:100%;display:block}.g div{padding:10px 12px 13px}.g b{display:block}.g small{color:var(--c)}
+#play{position:fixed;inset:0;background:#0d0630;display:none;flex-direction:column;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));z-index:9}
+#bar{display:flex;gap:10px;align-items:center;width:min(440px,100%);justify-content:space-between}
+#wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+#cv{max-width:100%;max-height:100%;aspect-ratio:2/3;border-radius:16px;border:4px solid var(--y)}
+#pad{display:flex;gap:10px;width:min(440px,100%)}#pad button{flex:1;font-size:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+</style></head><body>
+<header><h1>BKR<br>GAMES</h1><p>75 car games. Pick one and floor it. <span id="won"></span></p></header>
+<div class="road"><span>🏎️</span></div>
+<nav id="nav"><input id="q" placeholder="Search games" aria-label="Search games"></nav>
+<main id="grid"></main>
+<div id="play"><div id="bar"><button id="back">Back</button><b id="name"></b><button id="again">Restart</button></div>
+<div id="wrap"><canvas id="cv" width="400" height="600"></canvas></div>
+<div id="pad"><button data-k="l" aria-label="Left">◀</button><button data-k="u" aria-label="Gas or up">▲</button><button data-k="d" aria-label="Brake or down">▼</button><button data-k="r" aria-label="Right">▶</button></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const MODES=[
+["Traffic","Steer left and right. Reach the finish without crashing.","Neon Highway,Desert Run,Midnight Taxi,Lahore Rush,Tokyo Drifter,Snow Plow Panic,Canyon Express,Rush Hour,Jungle Road,Mars Freeway,Beach Cruiser,Volcano Escape,Truck Alley,Storm Chaser,The Final Mile"],
+["Jump","Press up to jump over the barriers.","Stunt Buggy,Ramp Rider,Monster Hop,Rooftop Racer,Dune Jumper,Ice Leaper,Lava Leap,Moon Buggy,Bridge Breaker,Cactus Dodge,City Bouncer,Sky Stunter,Turbo Frog,Cliff Hanger,Mega Jump"],
+["Flag rush","Drive freely with arrows and grab flags before time runs out.","Flag Frenzy,Drift Park,Coin Cruiser,Pizza Delivery,Farm Rally,Harbor Hustle,Sand Storm Rally,Glacier Grab,Downtown Dash,Safari Sprint,Night Courier,Space Rover,Stadium Spin,Forest Rally,Grand Tour"],
+["Parking","Stop your whole car inside the yellow bay. Don't bump anything.","Parking Rookie,Mall Madness,Valet Pro,Tight Squeeze,Airport Lot,School Run,Garage Guru,Hotel Valet,Market Mayhem,Dock Parker,Stadium Lot,Rooftop Park,VIP Spot,Crowded Plaza,Parking Legend"],
+["Drag race","Press up to shift gear when the needle is in the green.","Quarter Mile,Street Sprint,Muscle Duel,Nitro Night,Salt Flat Dash,Runway Race,Tunnel Blast,Hot Rod Heat,Turbo Trial,Sunset Strip,Rocket Road,Thunder Drag,Chrome Clash,Speed Kings,BKR Championship"]];
+const GAMES=[];MODES.forEach((m,t)=>m[2].split(",").forEach((n,l)=>GAMES.push({n,t,l,h:(l*47+t*71)%360})));
+let done=[];try{done=JSON.parse(localStorage.bkr||"[]")}catch(e){}
+let x;
+const rr=(a,b,w,h,c,r=6)=>{x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()};
+function car(a,b,c,ang=0,s=1){x.save();x.translate(a,b);x.rotate(ang);x.scale(s,s);
+for(const i of[-18,13])for(const j of[-25,11])rr(i,j,6,15,"#0a0620",2);
+rr(-15,-30,30,60,c,10);rr(-11,-13,22,13,"#bff4ff");rr(-11,13,22,8,"#bff4ff",3);rr(-3,-30,6,16,"#fff8",1);
+rr(-12,-30,6,4,"#fff3a0",1);rr(6,-30,6,4,"#fff3a0",1);x.restore()}
+function cover(c,g){x=c.getContext("2d");const gr=x.createLinearGradient(0,0,0,130);gr.addColorStop(0,`hsl(${g.h},85%,60%)`);gr.addColorStop(1,`hsl(${g.h+60},80%,35%)`);x.fillStyle=gr;x.fillRect(0,0,200,130);
+x.fillStyle="#fff6";x.beginPath();x.arc(40+g.l*9,40,22,0,7);x.fill();
+x.fillStyle="#1d1540";x.beginPath();x.moveTo(75,60);x.lineTo(125,60);x.lineTo(195,130);x.lineTo(5,130);x.fill();
+for(let i=0;i<4;i++)rr(98,64+i*19,4,10,"#ffd21f",1);
+car(100+(g.l%3-1)*28,102,`hsl(${g.h+180},95%,58%)`,(g.l%5-2)*.12,.9)}
+let filter=-1;
+function list(){const q=$("q").value.toLowerCase();$("grid").innerHTML="";
+GAMES.forEach((g,i)=>{if((filter>=0&&g.t!=filter)||!g.n.toLowerCase().includes(q))return;
+const b=document.createElement("button");b.className="g";b.innerHTML=`<canvas width="200" height="130"></canvas><div><b>${done.includes(i)?"🏆 ":""}${g.n}</b><small>${MODES[g.t][0]}, level ${g.l+1}</small></div>`;
+cover(b.firstChild,g);b.onclick=()=>open(i);$("grid").append(b)});
+if(!$("grid").children.length)$("grid").textContent="No games match. Try another search or category.";
+$("won").textContent=`Trophies: ${done.length}/75`}
+["All",...MODES.map(m=>m[0])].forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.className=i?"":"on";b.onclick=()=>{filter=i-1;document.querySelectorAll("nav button").forEach(e=>e.classList.toggle("on",e==b));list()};$("nav").insertBefore(b,$("q"))});
+$("q").oninput=list;
+let G,S,id,raf,last,K={},tap={};
+const R=(a,b)=>a+Math.random()*(b-a);
+function open(i){id=i;G=GAMES[i];$("play").style.display="flex";document.body.style.overflow="hidden";$("name").textContent=G.n;reset()}
+function reset(){cancelAnimationFrame(raf);K={};tap={};const l=G.l;
+S={go:0,end:0,t:0,d:0,items:[],next:0,px:200,py:520,a:0,v:0,y:0,vy:0,score:0,time:15,gear:1,rpm:0,rv:0};
+if(G.t==2)S.flag={x:R(40,360),y:R(60,400)};
+if(G.t==3){S.spot={x:R(60,280),y:40};const gap=150-l*4;[[200,l>6],[340,true]].forEach(([y,on],n)=>{const gx=n?R(20,380-gap):R(20,380-gap);for(let a=20;a<400;a+=34)if((a<gx||a>gx+gap)&&(on||a%68<34))S.items.push({x:a,y,c:`hsl(${a*3},70%,55%)`})})}
+last=performance.now();raf=requestAnimationFrame(loop)}
+function finish(w){S.end=w?1:-1;if(w&&!done.includes(id)){done.push(id);try{localStorage.bkr=JSON.stringify(done)}catch(e){}list()}}
+function step(dt){const t=G.t,l=G.l,dir=(K.r?1:0)-(K.l?1:0);S.t+=dt;
+if(t==0){S.px=Math.max(70,Math.min(330,S.px+dir*260*dt));const sp=220+l*18;S.d+=sp*dt;S.next-=sp*dt;
+ if(S.next<0){S.next=230-l*6;S.items.push({x:80+(Math.random()*4|0)*80,y:-60,c:`hsl(${R(0,360)},75%,55%)`})}
+ S.items.forEach(o=>{o.y+=sp*dt;if(Math.abs(o.x-S.px)<30&&Math.abs(o.y-520)<56)finish(0)});if(S.d>5000+l*500)finish(1)}
+if(t==1){const sp=230+l*13;S.d+=sp*dt;S.next-=sp*dt;if(tap.u&&S.y==0)S.vy=600;S.vy-=1700*dt;S.y=Math.max(0,S.y+S.vy*dt);
+ if(S.next<0){S.next=R(300,480)-l*4;S.items.push({x:430,h:R(30,45+l*2)})}
+ S.items.forEach(o=>{o.x-=sp*dt;if(Math.abs(o.x-80)<34&&S.y<o.h-6)finish(0)});if(S.d>4000+l*450)finish(1)}
+if(t==2||t==3){const top=t==2?290:150,gas=(K.u?1:0)-(K.d?1:0);S.v+=gas*(t==2?420:220)*dt;S.v*=Math.pow(gas?.55:.08,dt);S.v=Math.max(-top/2,Math.min(top,S.v));
+ S.a+=dir*3*dt*Math.max(-1,Math.min(1,S.v/80));S.px+=Math.sin(S.a)*S.v*dt;S.py-=Math.cos(S.a)*S.v*dt;
+ const out=S.px<18||S.px>382||S.py<28||S.py>572;S.px=Math.max(18,Math.min(382,S.px));S.py=Math.max(28,Math.min(572,S.py));
+ if(t==2){S.time-=dt;if(out)S.v*=.5;if(Math.hypot(S.px-S.flag.x,S.py-S.flag.y)<34){S.score++;S.time+=Math.max(1.4,3.4-l*.14);S.flag={x:R(40,360),y:R(60,540)}}
+  if(S.score>=8+l)finish(1);else if(S.time<=0)finish(0)}
+ else{const s=Math.abs(Math.sin(S.a)),c=Math.abs(Math.cos(S.a)),w=15*c+30*s,h=30*c+15*s;
+  if(S.items.some(o=>Math.abs(o.x-S.px)<w+14&&Math.abs(o.y-S.py)<h+27))finish(0);
+  const p=S.spot;if(S.px-w>p.x&&S.px+w<p.x+60&&S.py-h>p.y&&S.py+h<p.y+88&&Math.abs(S.v)<12)finish(1)}}
+if(t==4){S.rpm+=dt*(1.15-S.gear*.09);if(tap.u&&S.gear<6){const good=S.rpm>.7&&S.rpm<.9;S.v=Math.max(0,S.v+(good?25:-35));if(good)S.gear++;S.rpm=good?.25:.15}
+ if(S.rpm>1){S.rpm=1;S.v*=Math.pow(.6,dt)}
+ S.v+=(S.gear*75+S.rpm*60-S.v)*dt*1.5;S.d+=S.v*dt;S.rv+=(230+l*11)*Math.min(1,.3+S.t/5)*dt;
+ if(S.d>=4000)finish(1);else if(S.rv>=4000)finish(0)}}
+function text(s,y,z=22,c="#fff8e7"){x.font=`${z}px Bungee,Impact`;x.textAlign="center";x.lineWidth=5;x.strokeStyle="#12093a";x.strokeText(s,200,y,380);x.fillStyle=c;x.fillText(s,200,y,380)}
+function draw(){x=$("cv").getContext("2d");const t=G.t,h=G.h,me="#ffd21f";x.fillStyle=`hsl(${h},55%,${t==1?55:28}%)`;x.fillRect(0,0,400,600);
+if(t==0){rr(40,0,320,600,"#211a44",0);for(let y=S.d%80-80;y<600;y+=80)for(const a of[118,198,278])rr(a,y,4,40,"#fff7",1);
+ for(let y=S.d%40-40;y<600;y+=40){rr(32,y,8,20,"#ff3b5c",0);rr(360,y,8,20,"#ff3b5c",0)}
+ S.items.forEach(o=>car(o.x,o.y,o.c,Math.PI));car(S.px,520,me)}
+if(t==1){for(let i=0;i<6;i++){const a=(i*90-S.d*.2)%540;rr((a+540)%540-90,260+i%3*40,70,200,`hsl(${h+40},45%,35%)`)}
+ rr(0,430,400,170,"#211a44",0);for(let a=-(S.d%80);a<400;a+=80)rr(a,490,40,6,me,1);
+ S.items.forEach(o=>rr(o.x-13,430-o.h,26,o.h,"#ff3b5c"));car(80,412-S.y,me,Math.PI/2)}
+if(t==2){for(let i=0;i<30;i++)rr(i*137%390,i*89%590,10,10,"#fff2");rr(S.flag.x-2,S.flag.y-24,4,34,"#fff",1);rr(S.flag.x,S.flag.y-24,24,16,"#ff3b5c",2);car(S.px,S.py,me,S.a)}
+if(t==3){const p=S.spot;x.strokeStyle=me;x.lineWidth=5;x.setLineDash([12,6]);x.strokeRect(p.x,p.y,60,88);x.setLineDash([]);S.items.forEach(o=>car(o.x,o.y,o.c));car(S.px,S.py,"#27e0f5",S.a)}
+if(t==4){rr(60,0,280,600,"#211a44",0);for(let y=S.d%80-80;y<600;y+=80)rr(198,y,4,40,"#fff8",1);
+ const fy=430-(4000-S.d);for(let i=0;i<14;i++)rr(60+i*20,fy+(i%2)*20,20,20,"#fff",0);
+ car(130,430,me);car(270,430-(S.rv-S.d)*.5,"#ff3b5c");
+ rr(40,530,320,26,"#0d0630");rr(40+320*.7,530,64,26,"#3ddc6d",0);rr(38+320*S.rpm,524,6,38,"#fff",2);text("Gear "+S.gear,515,18)}
+text(t==2?`Flags ${S.score}/${8+G.l}  Time ${Math.ceil(Math.max(0,S.time))}`:t==3?"Park in the bay":`${Math.min(100,S.d/(t==0?5000+G.l*500:t==1?4000+G.l*450:4000)*100)|0}%`,30,20);
+if(!S.go||S.end){rr(20,190,360,200,"#12093aee",20);text(S.end>0?"You win! 🏆":S.end<0?"Try again":G.n,250,30,me);
+ x.font="600 15px Rubik";x.fillStyle="#fff8e7";let line="",y=295;for(const w of MODES[t][1].split(" ")){if(x.measureText(line+w).width>310){x.fillText(line,200,y);line="";y+=22}line+=w+" "}x.fillText(line,200,y);
+ text("Tap or press space",365,16,"#27e0f5")}}
+function loop(n){const dt=Math.min(.033,Math.max(0,(n-last)/1000));last=n;if(S.go&&!S.end)step(dt);tap={};draw();raf=requestAnimationFrame(loop)}
+function start(){if(S.end)reset();else S.go=1}
+function press(k,on){if(on){if(!S.go||S.end){start();return}if(!K[k])tap[k]=1}K[k]=on}
+const KEY={ArrowLeft:"l",ArrowRight:"r",ArrowUp:"u",ArrowDown:"d",a:"l",d:"r",w:"u",s:"d"};
+addEventListener("keydown",e=>{if($("play").style.display!="flex")return;if(e.key=="Escape")return $("back").click();if(e.key==" "){e.preventDefault();if(!S.go||S.end)start()}const k=KEY[e.key];if(k){e.preventDefault();if(!e.repeat)press(k,1)}});
+addEventListener("keyup",e=>{if(KEY[e.key])K[KEY[e.key]]=0});
+document.querySelectorAll("#pad button").forEach(b=>{b.onpointerdown=e=>{e.preventDefault();press(b.dataset.k,1)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[b.dataset.k]=0});
+$("cv").onpointerdown=()=>{if(!S.go||S.end)start()};
+$("again").onclick=e=>{e.target.blur();reset()};
+$("back").onclick=()=>{cancelAnimationFrame(raf);$("play").style.display="none";document.body.style.overflow=""};
+list();
+</script></body></html>
